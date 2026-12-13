@@ -1,0 +1,22 @@
+$kind: http-request
+name: Login via bcrypt
+order: 2000
+method: POST
+url: "{{api_url}}/auth/login"
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"email":"{{fixture_email}}","password":"{{fixture_password}}"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("returns the JWT used by the mobile client", () => {
+        pm.response.to.have.status(200);
+        const body = pm.response.json();
+        pm.expect(body.data.token.split(".")).to.have.lengthOf(3);
+        pm.collectionVariables.set("access_token", body.data.token);
+      });

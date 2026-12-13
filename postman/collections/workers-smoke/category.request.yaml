@@ -1,0 +1,20 @@
+$kind: http-request
+name: Create category
+order: 3000
+method: POST
+url: "{{api_url}}/categories/"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"name":"Workers smoke income","type":"income"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("creates a category for subsequent transactions", () => {
+        pm.response.to.have.status(201);
+        const id = pm.response.json().data.id;
+        pm.expect(id).to.be.a("number");
+        pm.collectionVariables.set("category_id", id);
+      });

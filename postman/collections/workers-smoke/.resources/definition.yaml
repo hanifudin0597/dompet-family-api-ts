@@ -1,0 +1,11 @@
+$kind: collection
+name: Dompet Family Workers smoke
+description: Synthetic write and read checks for a disposable local or staging database.
+variables:
+  api_url: "http://127.0.0.1:8787/api"
+  fixture_password: "dompet-fixture-test-only"
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: "{{access_token}}"

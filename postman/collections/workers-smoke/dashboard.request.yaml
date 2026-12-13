@@ -1,0 +1,22 @@
+$kind: http-request
+name: Read the dashboard
+order: 5000
+method: GET
+url: "{{api_url}}/dashboard/?period={{fixture_period}}"
+queryParams:
+  period: "{{fixture_period}}"
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |
+      pm.collectionVariables.set("fixture_period", "Januari 2098");
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("the saved decimal amount is included in the balance", () => {
+        pm.response.to.have.status(200);
+        const data = pm.response.json().data;
+        pm.expect(data.total_income).to.eql(12.34);
+        pm.expect(data.balance).to.eql(12.34);
+        pm.expect(data.top_expense_categories).to.eql(null);
+      });

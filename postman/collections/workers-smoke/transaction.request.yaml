@@ -1,0 +1,20 @@
+$kind: http-request
+name: Save a decimal transaction
+order: 4000
+method: POST
+url: "{{api_url}}/transactions/"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"category_id":{{category_id}},"type":"income","amount":12.34,"note":"Synthetic","transaction_date":"2098-01-12"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("creates the transaction with the expected amount and date", () => {
+        pm.response.to.have.status(201);
+        const data = pm.response.json().data;
+        pm.expect(data.amount).to.eql(12.34);
+        pm.expect(data.transaction_date).to.eql("2098-01-12T00:00:00Z");
+      });

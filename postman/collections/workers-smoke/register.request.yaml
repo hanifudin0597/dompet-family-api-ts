@@ -1,0 +1,26 @@
+$kind: http-request
+name: Register fixture user
+order: 1000
+method: POST
+url: "{{api_url}}/auth/register"
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"name":"Workers Smoke Fixture","email":"{{fixture_email}}","password":"{{fixture_password}}"}'
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |
+      pm.collectionVariables.set("fixture_email", "smoke-" + pm.variables.replaceIn("{{$guid}}") + "@example.test");
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("creates a user with the default role", () => {
+        pm.response.to.have.status(201);
+        const body = pm.response.json();
+        pm.expect(body.success).to.eql(true);
+        pm.expect(body.data.role).to.eql("lainnya");
+      });
