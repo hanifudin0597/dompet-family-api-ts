@@ -11,10 +11,10 @@ export type App = {
 };
 
 export type RequestContext = Context<App>;
-type Status = 200 | 201 | 400 | 401 | 404 | 500;
+type Status = 200 | 201 | 400 | 401 | 404 | 409 | 500;
 
 export class ApiError extends Error {
-  constructor(readonly status: Status, readonly title: string, detail: string) {
+  constructor(readonly status: Status, readonly title: string, detail: string, readonly code?: string, readonly data?: unknown) {
     super(detail);
   }
 }
@@ -39,6 +39,8 @@ export function errorResponse(c: RequestContext, error: ApiError) {
     success: false,
     message: error.title,
     error: error.message || undefined,
+    code: error.code,
+    data: error.data,
     timestamp: responseTime(),
   }, error.status);
 }
@@ -114,7 +116,7 @@ function decodeBody(raw: string): unknown {
   }
 }
 
-export async function readBody<T>(c: RequestContext, model: string, fields: Field[], title = "Invalid request"): Promise<T> {
+export async function readBody<T>(c: RequestContext, model: string, fields: Field[], title = "Invalid request", additional: readonly string[] = []): Promise<T> {
   const raw = await c.req.text();
   let value: unknown;
   try {
@@ -127,7 +129,8 @@ export async function readBody<T>(c: RequestContext, model: string, fields: Fiel
     invalid(title, `json: cannot unmarshal ${kind} into Go value of type dto.${model}`);
   }
   const entries = Object.entries(value ?? {});
-  const body: Record<string, string | number> = {};
+  const body: Record<string, unknown> = {};
+  for (const key of additional) body[key] = entries.findLast(([name]) => name.toLowerCase() === key)?.[1];
   const errors: string[] = [];
   for (const spec of fields) {
     const entry = entries.findLast(([key]) => key.toLowerCase() === spec.key);
