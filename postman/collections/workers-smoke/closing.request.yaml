@@ -1,0 +1,18 @@
+$kind: http-request
+name: Close the fixture month
+order: 7000
+method: POST
+url: "{{api_url}}/closing/monthly"
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"start_date":"2098-01-01","end_date":"2098-01-31"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("closing includes the active transaction", () => {
+        pm.response.to.have.status(201);
+        pm.expect(pm.response.json().data.total_income).to.eql(12.34);
+      });

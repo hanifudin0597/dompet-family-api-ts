@@ -1,6 +1,6 @@
 import { protectedRoutes } from "./auth";
 import { checkConfirmation, revision, revisionCondition, stateChanged, transactionImpacts } from "./budget-plan";
-import { cents, list, mysqlId, one, relationColumns, relations, required, times, type Relations, type Times } from "./db";
+import { activeTransaction, cents, key, mysqlId, one, relationColumns, relations, required, stmt, times, type Relations, type Times } from "./db";
 import { endpoint, field, invalid, meta, now, pagination, periodQuery, readBody, success, type RequestContext } from "./http";
 import { dateOnly, findOrCreatePeriod } from "./periods";
 
@@ -38,19 +38,54 @@ function validateDate(date: string) {
 }
 
 const notFound = [404, "Transaction not found"] as const;
+const validCategory = "EXISTS (SELECT 1 FROM categories WHERE id = ? AND created_by = ? AND type = ? AND deleted_at IS NULL)";
 export const transactions = protectedRoutes();
 
 transactions.get("/", endpoint("Failed to fetch transactions", async (c) => {
   const { page, limit, offset } = pagination(c);
+  const { q, category_id: category, type, start_date: start, end_date: end } = c.req.query();
+  const search = q?.trim();
+  if (search && search.length > 200) invalid("Invalid search", "Search is limited to 200 characters");
+  if (category !== undefined && (!/^\d+$/.test(category) || !Number.isSafeInteger(Number(category)) || Number(category) <= 0)) {
+    invalid("Invalid category", "category_id must be a positive integer");
+  }
+  if (type !== undefined && type !== "income" && type !== "expense") invalid("Invalid type", "Use income or expense");
+  if (start !== undefined) validateDate(start);
+  if (end !== undefined) validateDate(end);
+  if (start && end && start > end) invalid("Invalid date range", "start_date must be on or before end_date");
+
   const period = await findOrCreatePeriod(c.env.DB, periodQuery(c));
-  const args = [c.get("userId"), period.start_date, period.end_date] as const;
-  const where = "user_id = ? AND transaction_date BETWEEN ? AND ? AND deleted_at IS NULL";
-  const count = await one<{ total: number }>(c.env.DB, `SELECT COUNT(*) AS total FROM transactions WHERE ${where}`, ...args);
-  const rows = await list<Transaction>(c.env.DB, `
-    SELECT item.*, ${relationColumns} FROM transactions item WHERE ${where}
-    ORDER BY transaction_date DESC, id DESC LIMIT ? OFFSET ?
-  `, ...args, limit, offset);
-  return success(c, "Transactions fetched successfully", rows.map((row) => transactionJson(row)), 200, meta(page, limit, count?.total ?? 0));
+  const from = start && start > period.start_date ? start : period.start_date;
+  const to = end && end < period.end_date ? end : period.end_date;
+  const args: (number | string)[] = [c.get("userId"), from, to];
+  const filters = ["item.user_id = ?", "item.transaction_date BETWEEN ? AND ?", activeTransaction];
+  if (category) {
+    filters.push("item.category_id = ?");
+    args.push(Number(category));
+  }
+  if (type) {
+    filters.push("item.type = ?");
+    args.push(type);
+  }
+  if (search) {
+    // instr treats wildcard characters as ordinary text.
+    filters.push(`(
+      instr(lower(COALESCE(item.note, '')), ?) > 0 OR instr(item.type, ?) > 0 OR
+      instr(rtrim(rtrim(printf('%.2f', item.amount_cents / 100.0), '0'), '.'), ?) > 0 OR
+      EXISTS (SELECT 1 FROM categories c WHERE c.id = item.category_id AND c.created_by = item.user_id
+        AND instr(c.name_key, ?) > 0)
+    )`);
+    args.push(search.toLowerCase(), search.toLowerCase(), search, key(search) || search.toLowerCase());
+  }
+  const where = `FROM transactions item WHERE ${filters.join(" AND ")}`;
+  const [count, rows] = await c.env.DB.batch<{ total: number } | Transaction>([
+    stmt(c.env.DB, `SELECT COUNT(*) AS total ${where}`, ...args),
+    stmt(c.env.DB, `SELECT item.*, ${relationColumns} ${where}
+      ORDER BY item.transaction_date DESC, item.id DESC LIMIT ? OFFSET ?`, ...args, limit, offset),
+  ]);
+  return success(c, "Transactions fetched successfully",
+    (rows.results as Transaction[]).map((row) => transactionJson(row)), 200,
+    meta(page, limit, (count.results[0] as { total: number }).total));
 }));
 
 async function saveTransaction(c: RequestContext, id?: number) {
@@ -67,6 +102,11 @@ async function saveTransaction(c: RequestContext, id?: number) {
     const version = await revision(db, userId);
     const existing = id === undefined ? undefined : await required<Transaction>(db,
       "SELECT * FROM transactions WHERE id = ? AND user_id = ? AND deleted_at IS NULL", id, userId);
+    const changingCategory = existing?.category_id !== body.category_id || existing?.type !== body.type;
+    const categoryArgs = [body.category_id, userId, body.type] as const;
+    if (changingCategory && !await one(db, `SELECT 1 WHERE ${validCategory}`, ...categoryArgs)) {
+      invalid("Invalid category", "Choose one of your active categories that matches the transaction type");
+    }
     const impacts = await transactionImpacts(db, userId, existing, { ...body, amount_cents: amount });
     if (impacts.length && version !== await revision(db, userId)) continue;
     await checkConfirmation(c, ["transaction", id ?? null, existing?.updated_at, body], confirmation_token, impacts);
@@ -75,12 +115,13 @@ async function saveTransaction(c: RequestContext, id?: number) {
     const row = id === undefined
       ? await one<Transaction>(db, `
           INSERT INTO transactions (user_id, category_id, type, amount_cents, note, transaction_date, attachment, created_at, updated_at)
-          SELECT ?, ?, ?, ?, ?, ?, '', ?, ? WHERE ${revisionCondition} RETURNING *
-        `, userId, ...args, time, time, userId, version)
+          SELECT ?, ?, ?, ?, ?, ?, '', ?, ? WHERE ${revisionCondition} AND ${validCategory} RETURNING *
+        `, userId, ...args, time, time, userId, version, ...categoryArgs)
       : await one<Transaction>(db, `
           UPDATE transactions SET category_id = ?, type = ?, amount_cents = ?, note = ?, transaction_date = ?, updated_at = ?
-          WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND ${revisionCondition} RETURNING *
-        `, ...args, time, id, userId, userId, version);
+          WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND ${revisionCondition}
+          ${changingCategory ? `AND ${validCategory}` : ""} RETURNING *
+        `, ...args, time, id, userId, userId, version, ...(changingCategory ? categoryArgs : []));
     if (!row) continue;
     if (id === undefined) return success(c, "Transaction created successfully", transactionJson(row, body.amount), 201);
     return success(c, "Transaction updated successfully", transactionJson(await transactionDetail(db, id, userId)));

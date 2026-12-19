@@ -77,13 +77,19 @@ export function categoryJson(row?: Category | null) {
 
 export const categoryColumns = "id, name, type, icon, color, created_by, created_at, updated_at";
 
+export const activeTransaction = "item.deleted_at IS NULL";
+export const transactionTotals = `
+  COALESCE(SUM(CASE WHEN item.type = 'income' THEN item.amount_cents ELSE 0 END), 0) AS income,
+  COALESCE(SUM(CASE WHEN item.type = 'expense' THEN item.amount_cents ELSE 0 END), 0) AS expense
+`;
+
 export const relationColumns = `
   (SELECT json_object('id', u.id, 'name', u.name, 'email', u.email, 'role', u.role,
     'created_at', u.created_at, 'updated_at', u.updated_at)
     FROM users u WHERE u.id = item.user_id AND u.deleted_at IS NULL) AS user_json,
   (SELECT json_object('id', c.id, 'name', c.name, 'type', c.type, 'icon', c.icon,
     'color', c.color, 'created_by', c.created_by, 'created_at', c.created_at, 'updated_at', c.updated_at)
-    FROM categories c WHERE c.id = item.category_id AND c.deleted_at IS NULL) AS category_json
+    FROM categories c WHERE c.id = item.category_id AND c.created_by = item.user_id) AS category_json
 `;
 
 export type Relations = { user_json?: string | null; category_json?: string | null };

@@ -80,7 +80,8 @@ async function saveBudget(c: RequestContext, id?: number) {
     if (matching && matching.id !== id) throw new ApiError(409, "Budget already exists", "", "BUDGET_EXISTS");
     const previous = saved && (matching ?? (await loadPlans(db, userId, saved, saved.category_id)).find(plan => plan.id === id));
     const plan: BudgetPlan = {
-      id: id ?? 0, category_id: body.category_id, category_name: category.name, year: body.year, month: body.month,
+      id: id ?? 0, category_id: body.category_id, category_name: category.created_by === userId ? category.name : "",
+      year: body.year, month: body.month,
       limit_amount_cents: amount, periods: allocations ?? previous?.periods ?? [],
       daily: matching?.daily ?? await loadDaily(db, userId, body.category_id, body),
     };

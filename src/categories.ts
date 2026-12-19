@@ -18,8 +18,9 @@ categories.get("/", endpoint("Failed to fetch categories", async (c) => {
   const { page, limit, offset } = pagination(c);
   const total = await one<{ total: number }>(c.env.DB, "SELECT COUNT(*) AS total FROM categories WHERE created_by = ? AND deleted_at IS NULL", c.get("userId"));
   const rows = await list<Category>(c.env.DB, `
-    SELECT ${categoryColumns} FROM categories WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT ? OFFSET ?
-  `, limit, offset);
+    SELECT ${categoryColumns} FROM categories WHERE created_by = ? AND deleted_at IS NULL
+    ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+  `, c.get("userId"), limit, offset);
   return success(c, "Categories fetched successfully", rows.map(categoryJson), 200, meta(page, limit, total?.total ?? 0));
 }));
 

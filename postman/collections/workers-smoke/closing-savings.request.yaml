@@ -1,0 +1,13 @@
+$kind: http-request
+name: Read closing savings after deletion
+order: 9000
+method: GET
+url: "{{api_url}}/closing/monthly/savings"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("removes the deleted transaction from an already closed period", () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().data.total_income).to.eql(0);
+      });

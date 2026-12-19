@@ -1,0 +1,12 @@
+$kind: http-request
+name: Delete the fixture transaction
+order: 8000
+method: DELETE
+url: "{{api_url}}/transactions/{{transaction_id}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("deletes the transaction", () => {
+        pm.response.to.have.status(200);
+      });

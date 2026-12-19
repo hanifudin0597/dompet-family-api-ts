@@ -1,0 +1,16 @@
+$kind: http-request
+name: Search transactions by query and filters
+order: 6000
+method: GET
+url: "{{api_url}}/transactions/?period={{fixture_period}}&q=synthetic&category_id={{category_id}}&type=income&start_date=2098-01-12&end_date=2098-01-12&limit=1"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("matches the note and inclusive dates before computing pagination", () => {
+        pm.response.to.have.status(200);
+        const body = pm.response.json();
+        pm.expect(body.meta.total).to.eql(1);
+        pm.expect(body.meta.total_pages).to.eql(1);
+        pm.expect(body.data.map(row => row.id)).to.eql([Number(pm.collectionVariables.get("transaction_id"))]);
+      });

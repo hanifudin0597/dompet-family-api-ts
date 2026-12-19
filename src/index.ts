@@ -5,6 +5,7 @@ import { categories } from "./categories";
 import type { App } from "./http";
 import { periods } from "./periods";
 import { closing, dashboard, report } from "./reports";
+import { savings } from "./savings";
 import { transactions } from "./transactions";
 
 export { PasswordHasher } from "./auth";
@@ -17,7 +18,7 @@ app.route("/api/periods", periods);
 app.route("/api/transactions", transactions);
 app.route("/api/dashboard", dashboard);
 app.route("/api/report", report);
-app.route("/api/closing", closing);
+app.route("/api/closing", closing.route("/", savings));
 app.notFound((c) => c.text("404 page not found", 404));
 
 const slashRoots = new Set(["/api/categories", "/api/budgets", "/api/periods", "/api/transactions", "/api/dashboard"]);

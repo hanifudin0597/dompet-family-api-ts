@@ -7,7 +7,7 @@ export type App = {
     JWT_SECRET: string;
     PASSWORD_HASHER: DurableObjectNamespace<PasswordHasher>;
   };
-  Variables: { userId: number };
+  Variables: { userId: number; authVersion: number };
 };
 
 export type RequestContext = Context<App>;

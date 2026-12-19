@@ -63,7 +63,7 @@ export async function loadPlans(db: D1Database, userId: number, month: CalendarM
          WHERE t.user_id = b.user_id AND t.category_id = b.category_id AND t.type = 'expense'
            AND t.deleted_at IS NULL AND t.transaction_date BETWEEN ? AND ?
          GROUP BY t.transaction_date ORDER BY t.transaction_date) d) AS daily
-    FROM budgets b LEFT JOIN categories c ON c.id = b.category_id
+    FROM budgets b LEFT JOIN categories c ON c.id = b.category_id AND c.created_by = b.user_id
     WHERE b.user_id = ? AND b.year = ? AND b.month = ? ${categoryId === undefined ? "" : "AND b.category_id = ?"}
     ORDER BY b.id
   `, range.start_date, range.end_date, userId, month.year, month.month, ...(categoryId === undefined ? [] : [categoryId]));

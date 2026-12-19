@@ -58,8 +58,33 @@ Copy-Item .dev.vars.example .dev.vars
 npm.cmd run dev
 ```
 
-Worker lokal tersedia di `http://127.0.0.1:8787/api`. Koleksi Postman membuat akun, kategori, dan transaksi sintetis untuk memeriksa login dan dashboard. Jalankan di database lokal atau staging.
+Worker lokal tersedia di `http://127.0.0.1:8787/api`. Koleksi Postman memakai akun dan transaksi sintetis untuk memeriksa login, pencarian, dashboard, closing, dan pencabutan sesi setelah kata sandi berubah. Jalankan di database lokal atau staging.
 
 ```powershell
 postman collection run postman/collections/workers-smoke --env-var 'api_url=<URL-staging>/api' --no-report-events
+```
+
+## Pencarian transaksi, kategori, dan sesi
+
+- `GET /api/transactions/` tetap menerima `period`, `page`, dan `limit`. Gunakan `q` untuk mencari catatan, nama kategori, nominal, atau jenis transaksi. Filter opsional `category_id`, `type` (`income` atau `expense`), `start_date`, dan `end_date` digabungkan sebelum pagination. Batas tanggal berformat `YYYY-MM-DD` bersifat inklusif di dalam periode yang dipilih.
+- `GET /api/categories/` mengembalikan kategori aktif milik pengguna. Saat membuat transaksi atau mengganti kategori atau jenisnya, pilih kategori aktif milik pengguna dengan jenis yang sesuai. Transaksi lama dapat disunting dengan mempertahankan kategori dan jenis yang tersimpan.
+- Dashboard, laporan, dan tutup buku memakai transaksi aktif.
+- `POST /api/auth/password` memerlukan bearer token serta JSON dengan `current_password` dan `new_password`. Respons `200` berarti semua sesi akun dicabut. Kata sandi saat ini yang keliru menghasilkan `400` dengan kode `INCORRECT_CURRENT_PASSWORD`.
+- Terapkan migrasi `0003_auth_version.sql` sebelum menerbitkan versi Worker ini. Sesi lama tetap berlaku sampai kedaluwarsa atau sampai kata sandi diubah. Aplikasi Android dan iOS memindahkan sesi yang tersimpan ke SecureStore saat pertama dibuka setelah pembaruan.
+
+## Tutup buku dan tabungan
+
+Buka **Laporan → Tutup buku dan tabungan** di aplikasi. Setoran adalah nilai positif dari pemasukan dikurangi pengeluaran dan ditambah tabungan yang ditarik ke dana aktif pada rentang itu. Jika sisanya nol atau negatif, tutup buku tetap menyimpan ringkasan dengan setoran Rp0. Penarikan memerlukan periode aktif yang masih terbuka dan memakai tanggal kalender Jakarta.
+
+- `GET /api/closing/periods?year=2026` menampilkan periode beserta status closing. `GET /api/closing/periods/:id` menyediakan nominal pratinjau dan `version`. Kirim `version` dari pratinjau melalui `POST /api/closing/periods/:id` untuk menutup atau mengoreksi periode. Periode dapat ditutup mulai tanggal akhirnya. Rentang dan nama yang dicatat saat closing pertama dipakai juga saat koreksi.
+- `GET /api/closing/savings` menampilkan saldo, periode tujuan penarikan, dan riwayat mutasi. Kirim `next_before` sebagai `before` untuk membaca riwayat yang lebih lama.
+- `POST /api/closing/withdrawals` menerima `period_id`, `amount`, dan `request_id` unik. Gunakan kembali ID yang sama saat mencoba ulang permintaan yang sama. Penarikan pertama menghasilkan `201` dan pengulangan mengembalikan mutasi yang sama dengan `200`.
+- Perubahan transaksi setelah closing memerlukan konfirmasi koreksi. Koreksi hanya memindahkan selisih setoran. Penarikan atau koreksi yang membuat saldo negatif menghasilkan `409`.
+
+Terapkan `0004_savings_closing.sql` sebelum rilis Worker. Endpoint `/api/closing/monthly` dan `/api/closing/monthly/savings` tetap tersedia untuk kontrak lama. Saldo baru dibentuk dari mutasi yang dikonfirmasi melalui fitur Tabungan. Tinjau periode historis sebelum mengonfirmasi setoran untuk periode tersebut.
+
+Jalankan regresi Tabungan terhadap Worker dengan D1 lokal yang terpisah untuk data sintetis. Argumen terakhir adalah port Wrangler.
+
+```powershell
+node scripts/test-savings.mjs 8787
 ```

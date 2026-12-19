@@ -39,3 +39,19 @@ Bagian dari **Realisasi pengeluaran** suatu periode yang masih melampaui **Jatah
 **Tanggal transaksi**
 
 Tanggal kalender terjadinya transaksi yang menentukan **Periode anggaran** tempat transaksi tersebut diperhitungkan.
+
+**Tutup buku**
+
+Pencatatan hasil satu periode keuangan yang menyetorkan sisa positif periode tersebut ke **Tabungan**.
+
+**Tabungan**
+
+Dana yang terkumpul dari setoran dan koreksi **Tutup buku** setelah dikurangi **Penarikan tabungan**.
+
+**Penarikan tabungan**
+
+Pemindahan dana dari **Tabungan** ke dana aktif periode berjalan. Dana tersebut ikut menentukan sisa periode saat **Tutup buku**.
+
+**Koreksi tutup buku**
+
+Selisih antara setoran yang telah tercatat dan sisa positif terbaru pada periode yang sama.

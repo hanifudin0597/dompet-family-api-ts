@@ -1,0 +1,12 @@
+$kind: http-request
+name: Check the revoked session
+order: 11000
+method: GET
+url: "{{api_url}}/transactions/?period={{fixture_period}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("rejects the token issued before the password change", () => {
+        pm.response.to.have.status(401);
+      });
